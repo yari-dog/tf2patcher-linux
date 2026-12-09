@@ -15,6 +15,8 @@ objects := $(sources:$(srcdir)/%.c=$(objdir)/%.o)
 appname := tf2patcher
 appfile := $(bindir)/$(appname)
 
+TARGET ?= 64
+
 ifeq ($(TARGET),64)
 	restarget := pe-x86-64
 	cctarget := -m64

@@ -146,7 +146,7 @@ int addr_bump = 23;
 
 // NOTE: this patches a different jump to the windows version. it gives the
 // same effect, i just found this JLE before i found the JZ.
-unsigned char pattern2[] = {0x80, 0xA0, 0xFF, 0xFF, 0xFF, 0xFF, 0xC0, 0x0F};
+unsigned char pattern2[] = {0x80, 0xFF, 0xFF, 0x00, 0x00, 0x85, 0xC0, 0x0F, 0x8E};
 unsigned char patch2[] = {0x48, 0xE9};
 int patch_sz2 = 2;
 
@@ -235,7 +235,7 @@ bool calc_client_module_bounds(void) {
   pinfo.cl_base = (unsigned char *)g_start_addr;
 
   pinfo.cl_size = g_end_addr - g_start_addr;
-  printf("start: %lx, end: %lx, size: %lx\n", g_start_addr, g_end_addr,
+  printf("start: %lx, end: %lx, size: %zx\n", g_start_addr, g_end_addr,
          pinfo.cl_size);
 
   fclose(maps_file);
