@@ -295,7 +295,7 @@ bool do_patch(void) {
 
 int main(int argc, char *argv[]) {
   printf("  -------------------------------------------\n"
-         "  |       TF2 decal tool patcher 2.0.5       |\n"
+         "  |       TF2 decal tool patcher 2.0.6       |\n"
          "  | (c) default-username, Apr 2020, Mar 2016 |\n"
          "  |                        Updated June 2024 |\n"
 #ifdef LINUX
