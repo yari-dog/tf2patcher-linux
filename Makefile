@@ -1,10 +1,26 @@
 # GNU makefile for tf2patcher
 
-CC = gcc
+ifeq ($(OS),Windows_NT)
+	PLATFORM ?= windows
+else
+	PLATFORM ?= linux
+endif
+
+ifeq ($(PLATFORM),windows)
+	ifeq ($(OS),Windows_NT)
+		CC = gcc
+		WINDRES = windres
+	else
+		CC = x86_64-w64-mingw32-gcc
+		WINDRES = x86_64-w64-mingw32-windres
+	endif
+else
+	CC = gcc
+endif
 CFLAGS += -Wall -Wextra -Werror -Wno-unused-parameter -O2 -std=c11
 
 bindir := bin
-objdir := obj
+objdir := obj/$(PLATFORM)
 srcdir := src
 dirs := $(bindir) $(objdir) $(srcdir)
 
@@ -30,16 +46,18 @@ ifeq ($(OS),Windows_NT)
 	RM := del /Q /F
 	MKDIR := mkdir
 	slashfix = $(subst /,\,$(1)) # callable function for replacing slashes with backslashes
-
-	appfile := $(addsuffix .exe,$(appfile))
-	LFLAGS += -lpsapi # for mingw support
-
-	resfilein := $(srcdir)\winres\$(appname).rc
-	resfileout := $(objdir)\$(appname).res
 else
 	RM := rm -f
 	MKDIR := mkdir -p
 	slashfix = $(1)
+endif
+
+ifeq ($(PLATFORM),windows)
+	appfile := $(addsuffix .exe,$(appfile))
+	LFLAGS += -lpsapi # for mingw support
+
+	resfilein := $(srcdir)/winres/$(appname).rc
+	resfileout := $(objdir)/$(appname).res
 endif
 
 
@@ -51,12 +69,12 @@ $(objects): $(objdir)/%.o: $(srcdir)/%.c $(headers)
 	$(CC) $(cctarget) $(CFLAGS) -I$(srcdir) -c $< -o $@
 
 $(dirs):
-	$(MKDIR) $@
+	$(MKDIR) $(call slashfix,$@)
 
 
-ifeq ($(OS),Windows_NT)
+ifeq ($(PLATFORM),windows)
 winres: $(resfilein)
-	windres --input $(resfilein) --output $(resfileout) --output-format=coff --target=$(restarget)
+	$(WINDRES) --include-dir $(call slashfix,$(srcdir)/winres) --input $(call slashfix,$(resfilein)) --output $(call slashfix,$(resfileout)) --output-format=coff --target=$(restarget)
 endif
 
 clean:

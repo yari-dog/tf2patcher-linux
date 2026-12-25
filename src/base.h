@@ -20,8 +20,10 @@
 #endif
 
 #ifdef WINDOWS
-#include "psapi.h"
-#include "windows.h"
+// clang-format off
+#include <windows.h>
+#include <psapi.h>
+// clang-format on
 #elif defined(LINUX)
 #include <fcntl.h>
 #include <stdio.h>
