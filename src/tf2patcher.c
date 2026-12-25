@@ -20,34 +20,39 @@ unsigned char pattern[] = {0xBA, 0x04, 0x00, 0x00, 0x00, 0x48, 0x8B,
 int addr_bump = 21;
 
 unsigned char pattern2[] = {0x80, 0x3D, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x74};
+int patch2_offset = 7;
 unsigned char patch2[] = {0xEB};
 int patch_sz2 = 1;
+
+static HWND find_tf2_window(void) {
+  HWND window = FindWindowA("Valve001", "Team Fortress 2");
+  return window ? window : FindWindowA("Valve001", NULL);
+}
 
 // acquire hwnd to tf2 window
 // wait if the window is not there yet
 HWND get_tf2_window(void) {
-  const char *window_name = "Team Fortress 2";
-
-  HWND window = FindWindow(NULL, window_name);
+  HWND window = find_tf2_window();
   if (!window) {
     printf("Waiting for TF2 to start...\n");
 
     do {
       Sleep(1000);
-      window = FindWindow(NULL, window_name);
+      window = find_tf2_window();
     } while (!window);
   }
 
-  verbose_print("Found TF2 window with HWND %u\n", window);
+  verbose_print("Found TF2 window with HWND 0x%" PRIXPTR "\n",
+                (uintptr_t)window);
   return window;
 }
 
 // find client.dll in tf2 module table
-// wait for max 15 seconds if it's not yet loaded
+// wait for max 30 seconds if it's not yet loaded
 HMODULE get_tf2_client_module(HANDLE process) {
   HMODULE modules[8192];
   DWORD num_modules;
-  char module_name[PATH_MAX], tempbuf[PATH_MAX], error_buf[8192];
+  char module_name[MAX_PATH], tempbuf[MAX_PATH], error_buf[8192];
   size_t num_retry = 0;
 
   do {
@@ -88,13 +93,14 @@ bool attach_to_tf2(void) {
 
   DWORD process_id;
   GetWindowThreadProcessId(window, &process_id);
-  HANDLE process = OpenProcess(PROCESS_ALL_ACCESS, FALSE, process_id);
+  HANDLE process = OpenProcess(PROCESS_VM_READ | PROCESS_VM_WRITE | PROCESS_VM_OPERATION | PROCESS_QUERY_INFORMATION, FALSE, process_id);
 
   if (!process) {
     fprintf(stderr, "Cannot attach to TF2 process: %s\n",
             describe_error(error_buf, sizeof(error_buf)));
   } else {
-    verbose_print("Attached to TF2 process with PID %u\n", process_id);
+    verbose_print("Attached to TF2 process with PID %lu\n",
+                  (unsigned long)process_id);
 
     HMODULE module = get_tf2_client_module(process);
     if (module) {
@@ -138,17 +144,18 @@ void free_resources(void) {
 #elif defined(LINUX)
 // the memory values to use for patching
 // CConfirmCustomizeTextureDialog::PerformFilter
-unsigned char pattern[] = {0x48, 0x89, 0xFF, 0xFF, 0x48, 0x8b, 0xFF,
-                           0x48, 0x8b, 0xFF, 0xFF, 0x90, 0xFF, 0xFF,
-                           0x00, 0x00, 0x48, 0x8B, 0xFF, 0xFF, 0xFF,
-                           0xFF, 0xFF, 0xE8, 0xFF, 0xFF, 0xFF, 0xFF};
-int addr_bump = 23;
+unsigned char pattern[] = {0x48, 0x8B, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+                           0xE8, 0xFF, 0xFF, 0xFF, 0xFF, 0x83, 0xF8,
+                           0x01, 0x0F, 0x84, 0xFF, 0xFF, 0xFF, 0xFF,
+                           0x83, 0xF8, 0x02, 0x0F, 0x85};
+int addr_bump = 7;
 
 // NOTE: this patches a different jump to the windows version. it gives the
 // same effect, i just found this JLE before i found the JZ.
-unsigned char pattern2[] = {0x80, 0xFF, 0xFF, 0x00, 0x00,
-                            0x85, 0xC0, 0x0F, 0x8E};
-unsigned char patch2[] = {0x48, 0xE9};
+unsigned char pattern2[] = {0x8B, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+                            0x85, 0xFF, 0x0F, 0x8E};
+int patch2_offset = 8;
+unsigned char patch2[] = {0x90, 0xE9};
 int patch_sz2 = 2;
 
 bool get_client_so(void) { return 1; }
@@ -187,9 +194,10 @@ bool attach_to_tf2(void) {
 };
 
 void free_resources(void) {
-  if (ptrace(PTRACE_DETACH, pinfo.pid, NULL, NULL) == -1)
-    perror("ptrace detace");
-  close(pinfo.mem_fd);
+  if (pinfo.pid > 0 && ptrace(PTRACE_DETACH, pinfo.pid, NULL, NULL) == -1)
+    perror("ptrace detach");
+  if (pinfo.mem_fd >= 0)
+    close(pinfo.mem_fd);
 }
 
 bool calc_client_module_bounds(void) {
@@ -261,37 +269,41 @@ bool do_patch(void) {
     fprintf(stderr,
             "Failed to find CConfirmCustomizeTextureDialog::PerformFilter "
             "pattern in client library!\n");
-  } else {
-    verbose_print("CConfirmCustomizeTextureDialog::PerformFilter pattern addr: "
-                  "0x%" PRIXPTR " (offset: 0x%" PRIXPTR ")\n",
-                  (uintptr_t)addr, (uintptr_t)(addr - pinfo.cl_base));
-
-    // rewrite call to mov in order to force identity filter
-    addr += addr_bump;
-    set_mem(addr, (unsigned char[]){0xB8, 0x01, 0x00, 0x00, 0x00}, 5);
-    verbose_print("Rewrote CALL to MOV\n");
-
-    // disable blending
-    // check memory first
-    addr = find_mem(pattern2, sizeof(pattern2), addr, 200);
-    if (!addr) {
-      fprintf(stderr,
-              "Failed to find CConfirmCustomizeTextureDialog::PerformFilter "
-              "pattern #2 in client library!\n");
-    } else {
-      verbose_print("Found pattern 2 0x%" PRIXPTR "\n", (uintptr_t)addr);
-      // rewrite jz to jmp
-      addr += 7;
-      set_mem(addr, patch2, patch_sz2);
-      verbose_print("Rewrote JZ to JMP\n");
-
-      // and thats pretty much it
-      printf("Done!\n");
-      return true;
-    }
+    return false;
   }
 
-  return false;
+  verbose_print("CConfirmCustomizeTextureDialog::PerformFilter pattern addr: "
+                "0x%" PRIXPTR " (offset: 0x%" PRIXPTR ")\n",
+                (uintptr_t)addr, (uintptr_t)(addr - pinfo.cl_base));
+
+  addr += addr_bump;
+
+  // disable blending
+  // check memory first before writing anything
+  unsigned char *addr2 = find_mem(pattern2, sizeof(pattern2), addr, 200);
+  if (!addr2) {
+    fprintf(stderr,
+            "Failed to find CConfirmCustomizeTextureDialog::PerformFilter "
+            "pattern #2 in client library!\n");
+    return false;
+  }
+  verbose_print("Found pattern 2 0x%" PRIXPTR "\n", (uintptr_t)addr2);
+
+  // rewrite call to mov in order to force identity filter
+  if (!set_mem(addr, (unsigned char[]){0xB8, 0x01, 0x00, 0x00, 0x00}, 5)) {
+    return false;
+  }
+  verbose_print("Rewrote CALL to MOV\n");
+
+  // rewrite jz to jmp
+  if (!set_mem(addr2 + patch2_offset, patch2, patch_sz2)) {
+    return false;
+  }
+  verbose_print("Rewrote JZ to JMP\n");
+
+  // and thats pretty much it
+  printf("Done!\n");
+  return true;
 }
 
 int main(int argc, char *argv[]) {

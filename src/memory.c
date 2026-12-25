@@ -53,7 +53,7 @@ bool set_mem(void *addr, const unsigned char pat[], size_t sz) {
 #elif defined(LINUX)
 // stupid fucking chud function
 bool read_mem(const void *base, void *buf, size_t sz) {
-  assert(base && buf && sz && pinfo.mem_fd);
+  assert(base && buf && sz && pinfo.mem_fd >= 0);
 
   if (pread(pinfo.mem_fd, buf, sz, (off_t)base) != (ssize_t)sz) {
     perror("error reading memory");
@@ -63,7 +63,7 @@ bool read_mem(const void *base, void *buf, size_t sz) {
 }
 
 bool set_mem(void *addr, const unsigned char pat[], size_t sz) {
-  assert(addr && pat && sz && pinfo.mem_fd);
+  assert(addr && pat && sz && pinfo.mem_fd >= 0);
 
   if ((ssize_t)sz != pwrite(pinfo.mem_fd, pat, sz, (off_t)addr)) {
     perror("Error writing bytes");

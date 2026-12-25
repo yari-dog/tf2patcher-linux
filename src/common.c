@@ -9,7 +9,12 @@ const char path_sep = '/';
 const char *path_sep_str = "/";
 #endif
 
-pinfo_t pinfo = {.verbose_mode = false};
+pinfo_t pinfo = {
+    .verbose_mode = false,
+#ifdef LINUX
+    .mem_fd = -1,
+#endif
+};
 
 void verbose_print(const char *format, ...) {
   if (pinfo.verbose_mode) {
