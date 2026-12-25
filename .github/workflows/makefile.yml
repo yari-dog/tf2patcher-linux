@@ -30,7 +30,7 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libfuse2
+          sudo apt-get install -y libfuse2 gcc-mingw-w64-x86-64
 
       - name: Cache LinuxDeploy
         uses: actions/cache@v4
@@ -47,6 +47,9 @@ jobs:
 
       - name: Build
         run: make TARGET=64 MODE=${{ env.BUILD_TYPE }}
+
+      - name: Build Windows
+        run: make TARGET=64 PLATFORM=windows MODE=${{ env.BUILD_TYPE }}
 
       - name: Set build metadata
         id: meta
@@ -82,7 +85,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tf2patcher-pr-${{ github.event.number }}
-          path: tf2patcher.AppImage
+          path: |
+            tf2patcher.AppImage
+            bin/tf2patcher.exe
 
       - name: Continuous Release
         if: >
@@ -101,3 +106,4 @@ jobs:
           files: |
             tf2patcher.AppImage
             bin/tf2patcher
+            bin/tf2patcher.exe
