@@ -26,7 +26,7 @@ int patch_sz2 = 1;
 // acquire hwnd to tf2 window
 // wait if the window is not there yet
 HWND get_tf2_window(void) {
-  const char *window_name = "Team Fortress 2 - Direct3D 9 - 64 Bit";
+  const char *window_name = "Team Fortress 2";
 
   HWND window = FindWindow(NULL, window_name);
   if (!window) {
@@ -146,7 +146,8 @@ int addr_bump = 23;
 
 // NOTE: this patches a different jump to the windows version. it gives the
 // same effect, i just found this JLE before i found the JZ.
-unsigned char pattern2[] = {0x80, 0xFF, 0xFF, 0x00, 0x00, 0x85, 0xC0, 0x0F, 0x8E};
+unsigned char pattern2[] = {0x80, 0xFF, 0xFF, 0x00, 0x00,
+                            0x85, 0xC0, 0x0F, 0x8E};
 unsigned char patch2[] = {0x48, 0xE9};
 int patch_sz2 = 2;
 
